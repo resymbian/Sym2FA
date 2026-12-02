@@ -44,8 +44,6 @@ public class PasscodeGenerator {
   /** The number of previous and future intervals to check */
   private static final int ADJACENT_INTERVALS = 1;
 
-  private static final int PIN_MODULO = pow(10, PASS_CODE_LENGTH);
-  
   private static final int pow(int a, int b) {
     int result = 1;
     for (int i = 0; i < b; i++) {
@@ -57,6 +55,7 @@ public class PasscodeGenerator {
   private final Signer signer;
   private final int codeLength;
   private final int intervalPeriod;
+  private final int pinModulo;
 
   /*
    * Using an interface to allow us to inject different signature
@@ -96,6 +95,7 @@ public class PasscodeGenerator {
     this.signer = signer;
     this.codeLength = passCodeLength;
     this.intervalPeriod = interval;
+    this.pinModulo = pow(10, passCodeLength);
   }
 
   private String padOutput(int value) {
@@ -144,7 +144,7 @@ public class PasscodeGenerator {
     int offset = hash[hash.length - 1] & 0xF;
     // Grab a positive integer value starting at the given offset.
     int truncatedHash = hashToInt(hash, offset) & 0x7FFFFFFF;
-    int pinValue = truncatedHash % PIN_MODULO;
+    int pinValue = truncatedHash % pinModulo;
     return padOutput(pinValue);
   }
 

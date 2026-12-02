@@ -84,7 +84,24 @@ public class EntryItem implements ItemCommandListener {
             final byte[] keyBytes = Base32String.decode(secret);
             Mac mac = new HMac(new SHA1Digest());
             mac.init(new KeyParameter(keyBytes));
-            PasscodeGenerator pcg = new PasscodeGenerator(mac);
+
+            // Hotpants used to always compute six digits over 30 seconds,
+            // ignoring the per-entry settings. Honour them so imported keys
+            // that use 8 digits or another period produce the right code.
+            int digits = 6;
+            int period = 30;
+            if (entry.getOtpType() == Configuration.TOTP) {
+                TotpEntry totp = (TotpEntry) entry;
+                digits = totp.getDigitCount();
+                period = totp.getRefreshSeconds();
+            }
+            if (digits != 6 && digits != 8) {
+                digits = 6;
+            }
+            if (period < 1) {
+                period = 30;
+            }
+            PasscodeGenerator pcg = new PasscodeGenerator(mac, digits, period);
 
             String pin;
             long currentTimeMillis = System.currentTimeMillis() + (Configuration.getInstance().getOffsetSeconds() * 1000);
@@ -93,7 +110,8 @@ public class EntryItem implements ItemCommandListener {
             } else { // counter-based hotp
                 pin = pcg.generateResponseCode(new Long(counter).longValue(), currentTimeMillis);
             }
-            String formattedPin = pin.substring(0, 3) + " "+pin.substring(3);
+            int half = (pin.length() + 1) / 2;
+            String formattedPin = pin.substring(0, half) + " " + pin.substring(half);
             return formattedPin;
         } catch (Exception e) {
             return "General security exception: " + e.getMessage();

@@ -8,3 +8,8 @@ nbproject/private
 
 build/
 /dist/
+# Toolchain downloaded by tools/bootstrap.sh
+/sdk/
+
+# Local build output
+/build/

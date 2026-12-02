@@ -10,6 +10,7 @@ public class Midlet extends MIDlet {
     private MainForm mainForm;
     private EntryForm entryForm;
     private ScanForm scanForm;
+    private ImportForm importForm;
     private TimeConfigForm timeConfigForm;
     private UpdateTask updateTask;
     private Alert alert;
@@ -58,6 +59,17 @@ public class Midlet extends MIDlet {
     public void showScanForm() {
         Display.getDisplay(this).setCurrent(scanForm);
         scanForm.showCamera();
+    }
+
+    public void showImportForm() {
+        try {
+            if (importForm == null) {
+                importForm = new ImportForm(this);
+            }
+            Display.getDisplay(this).setCurrent(importForm);
+        } catch (Throwable t) {
+            alertError("TXT import needs JSR-75 (file access) on this phone.", mainForm);
+        }
     }
     
     public ScanForm getScanForm() {

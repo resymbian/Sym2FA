@@ -8,7 +8,7 @@ import java.util.Vector;
 
 public class MainForm extends Form implements CommandListener {
     private final StringItem textItem;
-    private final Command exit, addTotp, addHotp, editTimeConfig, scanQRcode;
+    private final Command exit, addTotp, addHotp, editTimeConfig, scanQRcode, importTxt;
     private final Midlet midlet;
     private Vector entryItems;
   
@@ -19,6 +19,9 @@ public class MainForm extends Form implements CommandListener {
         
         scanQRcode = new Command("Scan code", Command.OK, 1);
         addCommand(scanQRcode);
+
+        importTxt = new Command("Import TXT", Command.SCREEN, 1);
+        addCommand(importTxt);
 
         exit = new Command("Exit", Command.EXIT, 1);
         addCommand(exit);
@@ -104,6 +107,9 @@ public class MainForm extends Form implements CommandListener {
         }
         if (c == scanQRcode) {
             midlet.showScanForm();
+        }
+        if (c == importTxt) {
+            midlet.showImportForm();
         }
     }
 }
