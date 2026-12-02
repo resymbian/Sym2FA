@@ -15,9 +15,12 @@ lines.
 
 ## What changed from Hotpants
 
-- **TXT import** (`Import TXT` in the main menu): a JSR-75 file browser lists
-  drives and `.txt` files. Each line is parsed as an `otpauth://` URI; comments
-  (`#`) and empty lines are ignored, duplicates are skipped.
+- **TXT import** (`Import TXT` in the main menu): it first searches the
+  folders where S60 stores what arrives over Bluetooth and lists the `.txt`
+  files found there, newest first, so a file sent from another phone is one
+  keypress away. **Browse files** is still there for a manual JSR-75 walk of
+  the drives. Each line is parsed as an `otpauth://` URI; comments (`#`) and
+  empty lines are ignored, duplicates are skipped.
 - **Google Authenticator exports**: the companion
   [Sym2FA-Web](https://github.com/resymbian/Sym2FA-Web) decodes
   `otpauth-migration://offline?data=…` (the protobuf payload behind the export
@@ -53,9 +56,21 @@ otpauth://totp/Google:alice%40gmail.com?secret=JBSWY3DPEHPK3PXP&issuer=Google&al
 otpauth://hotp/GitHub:alice?secret=MZXW6YTBOI&issuer=GitHub&algorithm=SHA1&digits=6&counter=3
 ```
 
-In sym2fa: **Options → Import TXT**, pick the drive, then the file. A summary
-shows how many keys were imported, how many were duplicates and the first
-invalid line, if any.
+In sym2fa: **Options → Import TXT**. The screen already lists the `.txt` files
+it found in the usual received-file folders:
+
+```
+C:\Data\Others\          E:\Others\             C:\Others\
+E:\Received files\       C:\Data\Received files\
+C:\Data\Downloads\       E:\Downloads\          C:\Data\
+E:\Documents\            C:\Documents\           E:\
+```
+
+A Bluetooth transfer first lands in **Messaging → Inbox**; saving it from
+there copies the file to one of those folders (usually `Others`). Open the
+file from the list and a summary shows how many keys were imported, how many
+were duplicates and the first invalid line, if any. **Search again** rescans
+the folders, **Browse files** opens the manual drive browser.
 
 Only SHA1 keys with 6 or 8 digits are accepted. Entries using SHA256, SHA512
 or MD5 are rejected instead of generating codes that would never match;

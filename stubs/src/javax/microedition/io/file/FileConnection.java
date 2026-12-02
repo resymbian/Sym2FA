@@ -26,4 +26,6 @@ public interface FileConnection extends StreamConnection {
     String getURL();
 
     long fileSize() throws IOException;
+
+    long lastModified() throws IOException;
 }

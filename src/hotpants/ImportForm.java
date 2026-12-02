@@ -17,7 +17,9 @@ import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.List;
 
 /**
- * Minimal JSR-75 file browser that imports sym2fa .txt key exports.
+ * TXT key import. It starts by looking for files in the folders where S60
+ * keeps what arrives over Bluetooth (Others, Received files, Downloads), most
+ * recent first, and still offers a normal drive browser for anything else.
  *
  * The export is one otpauth:// URI per line (see OtpUriParser). Comments
  * starting with '#' and empty lines are ignored, so the file can carry a
@@ -25,26 +27,189 @@ import javax.microedition.lcdui.List;
  */
 public class ImportForm extends List implements CommandListener {
     private static final int MAX_FILE_BYTES = 256 * 1024;
+    private static final int MAX_RESULTS = 30;
+
+    /**
+     * Where a Bluetooth transfer usually ends up on S60 3rd Edition once it is
+     * saved from Messaging, plus the memory-card roots people use instead.
+     */
+    private static final String[] RECEIVED_DIRS = {
+        "C:/Data/Others/",
+        "E:/Others/",
+        "C:/Others/",
+        "E:/Received files/",
+        "C:/Data/Received files/",
+        "C:/Data/Downloads/",
+        "E:/Downloads/",
+        "C:/Data/",
+        "E:/Documents/",
+        "C:/Documents/",
+        "E:/"
+    };
+
+    private static final class Found {
+        String path;
+        String name;
+        String folder;
+        long modified;
+    }
 
     private final Midlet midlet;
     private final Command openCommand;
+    private final Command browseCommand;
+    private final Command rescanCommand;
     private final Command upCommand;
+    private final Vector paths = new Vector();
     private String currentPath = "";
+    private boolean browsing;
 
     public ImportForm(Midlet midlet) {
         super("Import TXT", List.IMPLICIT);
         this.midlet = midlet;
-        openCommand = new Command("Open", Command.OK, 1);
+        openCommand = new Command("Import", Command.OK, 1);
+        browseCommand = new Command("Browse files", Command.SCREEN, 1);
+        rescanCommand = new Command("Search again", Command.SCREEN, 2);
         upCommand = new Command("Back", Command.BACK, 1);
         addCommand(openCommand);
+        addCommand(browseCommand);
+        addCommand(rescanCommand);
         addCommand(upCommand);
         setCommandListener(this);
-        loadRoots();
+        findReceived();
     }
 
-    private void loadRoots() {
+    // --- received files -----------------------------------------------------
+
+    private void findReceived() {
+        browsing = false;
         currentPath = "";
         deleteAll();
+        paths.removeAllElements();
+        setTitle("Import TXT - received");
+
+        Vector found = new Vector();
+        Hashtable seen = new Hashtable();
+        for (int i = 0; i < RECEIVED_DIRS.length && found.size() < MAX_RESULTS; i++) {
+            scanDirectory(RECEIVED_DIRS[i], found, seen);
+        }
+        sortByDate(found);
+
+        if (found.size() == 0) {
+            append("(no .txt found in the usual folders)", null);
+            paths.addElement(null);
+        } else {
+            for (int i = 0; i < found.size() && i < MAX_RESULTS; i++) {
+                Found item = (Found) found.elementAt(i);
+                append(item.name + " · " + item.folder + " " + date(item.modified),
+                        null);
+                paths.addElement(item.path);
+            }
+        }
+        append("Browse for a file…", null);
+        paths.addElement(null);
+    }
+
+    private void scanDirectory(String directory, Vector found, Hashtable seen) {
+        FileConnection fc = null;
+        try {
+            fc = (FileConnection) Connector.open("file:///" + directory,
+                    Connector.READ);
+            if (!fc.exists() || !fc.isDirectory()) {
+                return;
+            }
+            Enumeration entries = fc.list();
+            while (entries.hasMoreElements() && found.size() < MAX_RESULTS) {
+                String name = (String) entries.nextElement();
+                String lower = name.toLowerCase();
+                if (name.endsWith("/") || !lower.endsWith(".txt")) {
+                    continue;
+                }
+                String path = directory + name;
+                if (seen.containsKey(path)) {
+                    continue;
+                }
+                seen.put(path, path);
+                Found item = new Found();
+                item.path = path;
+                item.name = name;
+                item.folder = shortFolder(directory);
+                item.modified = modified(path);
+                found.addElement(item);
+            }
+        } catch (Throwable t) {
+            // Folder missing or not readable: try the next candidate.
+        } finally {
+            close(fc);
+        }
+    }
+
+    private static long modified(String path) {
+        FileConnection fc = null;
+        try {
+            fc = (FileConnection) Connector.open("file:///" + path, Connector.READ);
+            return fc.lastModified();
+        } catch (Throwable t) {
+            return 0;
+        } finally {
+            close(fc);
+        }
+    }
+
+    private static String shortFolder(String directory) {
+        String folder = directory;
+        if (folder.endsWith("/")) {
+            folder = folder.substring(0, folder.length() - 1);
+        }
+        if (folder.endsWith(":")) {
+            return folder + "/";
+        }
+        int slash = folder.lastIndexOf('/');
+        return slash < 0 ? folder : folder.substring(slash + 1);
+    }
+
+    private static String date(long modified) {
+        if (modified <= 0) {
+            return "";
+        }
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.setTime(new java.util.Date(modified));
+        StringBuffer text = new StringBuffer();
+        append2(text, cal.get(java.util.Calendar.DAY_OF_MONTH));
+        text.append('/');
+        append2(text, cal.get(java.util.Calendar.MONTH) + 1);
+        text.append(' ');
+        append2(text, cal.get(java.util.Calendar.HOUR_OF_DAY));
+        text.append(':');
+        append2(text, cal.get(java.util.Calendar.MINUTE));
+        return text.toString();
+    }
+
+    private static void append2(StringBuffer text, int value) {
+        if (value < 10) {
+            text.append('0');
+        }
+        text.append(value);
+    }
+
+    private static void sortByDate(Vector found) {
+        for (int i = 1; i < found.size(); i++) {
+            Found item = (Found) found.elementAt(i);
+            int j = i - 1;
+            while (j >= 0 && ((Found) found.elementAt(j)).modified < item.modified) {
+                found.setElementAt(found.elementAt(j), j + 1);
+                j--;
+            }
+            found.setElementAt(item, j + 1);
+        }
+    }
+
+    // --- drive browser ------------------------------------------------------
+
+    private void loadRoots() {
+        browsing = true;
+        currentPath = "";
+        deleteAll();
+        paths.removeAllElements();
         try {
             Enumeration roots = FileSystemRegistry.listRoots();
             while (roots != null && roots.hasMoreElements()) {
@@ -61,6 +226,7 @@ public class ImportForm extends List implements CommandListener {
 
     private void listDirectory() {
         deleteAll();
+        paths.removeAllElements();
         Vector dirs = new Vector();
         Vector files = new Vector();
         try {
@@ -92,12 +258,15 @@ public class ImportForm extends List implements CommandListener {
         sort(files);
         for (int i = 0; i < dirs.size(); i++) {
             append((String) dirs.elementAt(i), null);
+            paths.addElement(null);
         }
         for (int i = 0; i < files.size(); i++) {
             append((String) files.elementAt(i), null);
+            paths.addElement(currentPath + (String) files.elementAt(i));
         }
         if (size() == 0) {
             append("(no .txt files here)", null);
+            paths.addElement(null);
         }
         setTitle("TXT: " + currentPath);
     }
@@ -119,29 +288,39 @@ public class ImportForm extends List implements CommandListener {
             goUp();
         } else if (c == openCommand) {
             openSelection();
+        } else if (c == browseCommand) {
+            loadRoots();
+        } else if (c == rescanCommand) {
+            findReceived();
         }
     }
 
     private void openSelection() {
         int index = getSelectedIndex();
-        if (index < 0) {
+        if (index < 0 || index >= paths.size()) {
             return;
         }
         String name = getString(index);
-        if (name.startsWith("(")) {
-            return;
-        }
+        String path = (String) paths.elementAt(index);
         if (name.endsWith("/")) {
             currentPath = currentPath + name;
             listDirectory();
             return;
         }
-        importFile(currentPath + name);
+        if (path != null) {
+            importFile(path);
+        } else if (name.startsWith("Browse")) {
+            loadRoots();
+        }
     }
 
     private void goUp() {
-        if (currentPath.length() == 0) {
+        if (!browsing) {
             midlet.showMainForm();
+            return;
+        }
+        if (currentPath.length() == 0) {
+            findReceived();
             return;
         }
         String path = currentPath;
@@ -156,6 +335,8 @@ public class ImportForm extends List implements CommandListener {
             listDirectory();
         }
     }
+
+    // --- import -------------------------------------------------------------
 
     private void importFile(String path) {
         String text;
@@ -259,5 +440,14 @@ public class ImportForm extends List implements CommandListener {
         Alert alert = new Alert("Import TXT", text, null, AlertType.WARNING);
         alert.setTimeout(Alert.FOREVER);
         Display.getDisplay(midlet).setCurrent(alert, this);
+    }
+
+    private static void close(FileConnection fc) {
+        if (fc != null) {
+            try {
+                fc.close();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 }
